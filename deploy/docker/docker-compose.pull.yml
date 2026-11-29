@@ -16,7 +16,9 @@ services:
   api:
     # The pinned release in the Dockerfile has no node-finalizer and ignores finalizer-only, so
     # this overlay refuses to render until the ref is set, rather than building an image on which
-    # nodes can still mark their own jobs DONE.
+    # nodes can still mark their own jobs DONE. It gets its own tag, so the push dispatcher keeps
+    # the pinned blastbox that matches the push Macs' http_agent.
+    image: williamtells-host:pull-${TAG:-latest}
     build:
       args:
         BLASTBOX_REF: ${WILLIAMTELLS_PULL_BLASTBOX_REF:?set WILLIAMTELLS_PULL_BLASTBOX_REF in .env to a blastbox ref with node-finalizer}
@@ -32,8 +34,14 @@ services:
       # The one thing the ingress writes: CSRs queued by POST /v1/nodes/renew for the CA host.
       - ${WILLIAMTELLS_NODE_PKI_DIR:-./node-pki}/renew:/node-pki/renew
 
+  # Builds the pinned image itself, since the api no longer does.
+  dispatcher:
+    build:
+      context: .
+      dockerfile: Dockerfile.williamtells-host
+
   node-finalizer:
-    image: williamtells-host:${TAG:-latest}
+    image: williamtells-host:pull-${TAG:-latest}
     restart: unless-stopped
     depends_on:
       postgres: {condition: service_healthy}
