@@ -10,6 +10,9 @@ FROM ${BASE_IMAGE}
 
 ARG BLASTBOX_REF=v0.1.48
 ARG WILLIAMTELLS_REF=v0.2.1
+# docker-compose.pull.yml sets 1: the build then fails unless BLASTBOX_REF has node-finalizer and
+# honours BLASTBOX_NODE_TERMINAL_WRITES, so a pull stack can never run an ingress that ignores it.
+ARG REQUIRE_NODE_FINALIZER=0
 ENV DEBIAN_FRONTEND=noninteractive
 
 RUN apt-get update -qq \
@@ -23,7 +26,10 @@ RUN python3 -m venv /opt/williamtells \
     && /opt/williamtells/bin/pip install --no-cache-dir \
         "blastbox[host] @ git+https://github.com/wmetcalf/blastbox@${BLASTBOX_REF}" \
         "william-tells-blastbox @ git+https://github.com/wmetcalf/william-tells@${WILLIAMTELLS_REF}#subdirectory=python" \
-    && /opt/williamtells/bin/python -c "import blastbox.host.ingress.app, william_tells.blastbox_ingress; print('host ok')"
+    && /opt/williamtells/bin/python -c "import blastbox.host.ingress.app, william_tells.blastbox_ingress; print('host ok')" \
+    && if [ "$REQUIRE_NODE_FINALIZER" = 1 ]; then \
+        /opt/williamtells/bin/python -c "import blastbox.host.node_finalizer; from blastbox.host.ingress.node_claim import terminal_writes_mode; print('pull ok')"; \
+    fi
 
 ENV PATH=/opt/williamtells/bin:$PATH \
     BLASTBOX_ALLOWED_ENGINES=williamtells \

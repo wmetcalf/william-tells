@@ -1,0 +1,71 @@
+# Pull-agent overlay for the William Tells host stack: Mac nodes CLAIM work from the ingress over
+# mTLS (blastbox node PKI) instead of the dispatcher pushing it to them. Layered on top of
+# docker-compose.yml, from deploy/docker:
+#
+#   docker compose -p williamtells-bb -f docker-compose.yml -f docker-compose.pull.yml up -d
+#
+# It adds, to the api, the node PKI and finalizer-only terminal writes (a node can release or fail
+# its job, never mark it DONE), and a node-finalizer service that trust-gates, seals and signs
+# what nodes upload. The push dispatcher keeps running for Macs that are not yet pull agents.
+#
+# The image must carry a blastbox with `node-finalizer`: set WILLIAMTELLS_PULL_BLASTBOX_REF in .env
+# and build with --build; see README.md "Pull agents". The CA key is never mounted anywhere in
+# this stack: node-pki holds the CA certificate, the node certificates and the renew/ queue, and
+# is signed on the CA host.
+services:
+  api:
+    # The pinned release in the Dockerfile has no node-finalizer and ignores finalizer-only, so
+    # this overlay refuses to render until the ref is set, rather than building an image on which
+    # nodes can still mark their own jobs DONE. It gets its own tag, so the push dispatcher keeps
+    # the pinned blastbox that matches the push Macs' http_agent.
+    image: williamtells-host:pull-${TAG:-latest}
+    build:
+      args:
+        BLASTBOX_REF: ${WILLIAMTELLS_PULL_BLASTBOX_REF:?set WILLIAMTELLS_PULL_BLASTBOX_REF in .env to a blastbox ref with node-finalizer}
+        # ...and the build itself fails if that ref predates node-finalizer / finalizer-only.
+        REQUIRE_NODE_FINALIZER: "1"
+    environment:
+      BLASTBOX_PKI_DIR: /node-pki
+      BLASTBOX_NODE_TERMINAL_WRITES: finalizer-only
+      # A claim whose node never uploads goes back to the queue after this long.
+      BLASTBOX_NODE_CLAIM_RECLAIM_AFTER_S: "900"
+      BLASTBOX_NODE_RUN_DEADLINE_S_WILLIAMTELLS: "180"
+    volumes:
+      # Read-only: the ingress verifies nodes against these certificates but never changes them.
+      - ${WILLIAMTELLS_NODE_PKI_DIR:-./node-pki}:/node-pki:ro
+      # The one thing the ingress writes: CSRs queued by POST /v1/nodes/renew for the CA host.
+      - ${WILLIAMTELLS_NODE_PKI_DIR:-./node-pki}/renew:/node-pki/renew
+
+  # Builds the pinned image itself, since the api no longer does.
+  dispatcher:
+    build:
+      context: .
+      dockerfile: Dockerfile.williamtells-host
+
+  node-finalizer:
+    image: williamtells-host:pull-${TAG:-latest}
+    restart: unless-stopped
+    depends_on:
+      postgres: {condition: service_healthy}
+    env_file: [.env]
+    environment:
+      # Required: the finalizer is a separate process, so it must share the ingress's job store.
+      # Without it blastbox falls back to an in-memory store and every result is "claim lost".
+      BLASTBOX_DATABASE_URL: postgresql://williamtells:${POSTGRES_PASSWORD}@postgres:5432/williamtells
+      BLASTBOX_JOB_ROOT: ${WILLIAMTELLS_DATA_DIR}/jobs
+      # The signing key, shared with the push dispatcher; the api never mounts it.
+      BLASTBOX_ATTEST_KEY: /keys/attest.key
+      BLASTBOX_PKI_DIR: /node-pki
+      BLASTBOX_NODE_TERMINAL_WRITES: finalizer-only
+      BLASTBOX_NODE_CLAIM_RECLAIM_AFTER_S: "900"
+    command: ["node-finalizer"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs: ["/tmp:rw,nosuid,size=256m"]
+    volumes:
+      # The data dir carries the node-results spool (<job root>/.node-results) the api writes.
+      - ${WILLIAMTELLS_DATA_DIR}:${WILLIAMTELLS_DATA_DIR}
+      - ${WILLIAMTELLS_KEY_DIR}:/keys
+      - ${WILLIAMTELLS_NODE_PKI_DIR:-./node-pki}:/node-pki:ro
+    networks: [backend]   # postgres only: it never talks to a node

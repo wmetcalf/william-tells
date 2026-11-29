@@ -10,3 +10,4 @@ files.zip
 python/.venv/
 __pycache__/
 *.egg-info/
+deploy/docker/node-pki/

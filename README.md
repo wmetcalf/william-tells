@@ -451,6 +451,36 @@ its own interface and subnet, separate from any blastbox egress overlay.
 denies it (`(deny network*)`), even for a job that asks for egress. macOS has no equivalent of
 the Linux worker's egress namespace, so a job's net policy can't be honoured there.
 
+### Pull agents
+
+A pull agent is a Mac that opens the connection itself: it claims jobs from the ingress with a
+node certificate, runs `wtqrk-scan blastbox`, and uploads the result. `docker-compose.pull.yml`
+adds what that needs on top of the push stack, which keeps running for push Macs:
+
+```bash
+cd deploy/docker
+install -d -o 10001 -g 10001 -m 700 node-pki/renew   # or under WILLIAMTELLS_NODE_PKI_DIR
+docker compose -p williamtells-bb -f docker-compose.yml -f docker-compose.pull.yml up -d --build
+```
+
+- **Image.** Set `WILLIAMTELLS_PULL_BLASTBOX_REF` in `.env` to a blastbox ref that has
+  `blastbox node-finalizer` (no release up to v0.1.52 has it). The overlay builds the image with
+  it and refuses to start without it, because the pinned release would ignore `finalizer-only`;
+  the build fails if the ref predates `node-finalizer`.
+  The api and node-finalizer run it as `williamtells-host:pull-<TAG>`; the push dispatcher keeps
+  the pinned `williamtells-host:<TAG>`, which matches the push Macs.
+- **api.** Gets the node PKI at `/node-pki` and `BLASTBOX_NODE_TERMINAL_WRITES=finalizer-only`, so
+  a node can only release or fail its job. The PKI dir (`WILLIAMTELLS_NODE_PKI_DIR`, default
+  `./node-pki`) holds `ca.crt` and each node's `.crt`, never `ca.key`, and is mounted read-only.
+  Its `renew/` subdir is mounted read-write: it is where the ingress queues renewal CSRs for the
+  CA host to sign.
+- **node-finalizer.** Trust-gates, seals and signs what nodes upload, then marks the job DONE.
+  It needs `BLASTBOX_DATABASE_URL` pointing at the ingress's postgres: it is a separate process,
+  so without it blastbox would use an in-memory store and finalise every result as
+  `failed (claim lost)`. It holds the attest key (`WILLIAMTELLS_KEY_DIR`), mounts the PKI dir
+  read-only and is on the backend network only.
+- **Roll back** with `docker compose -p williamtells-bb up -d --remove-orphans`, without the overlay.
+
 ### Use it
 
 The ingress is https only, and every route except `/v1/healthz` and `/v1/version` needs the
