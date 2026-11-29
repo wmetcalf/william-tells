@@ -463,8 +463,9 @@ install -d -o 10001 -g 10001 -m 700 node-pki/renew   # or under WILLIAMTELLS_NOD
 docker compose -p williamtells-bb -f docker-compose.yml -f docker-compose.pull.yml up -d --build
 ```
 
-- **Image.** Build with a `BLASTBOX_REF` that has `blastbox node-finalizer`
-  (`--build-arg BLASTBOX_REF=<commit>`); no release up to v0.1.52 has it.
+- **Image.** Set `WILLIAMTELLS_PULL_BLASTBOX_REF` in `.env` to a blastbox ref that has
+  `blastbox node-finalizer` (no release up to v0.1.52 has it). The overlay builds the image with
+  it and refuses to start without it, because the pinned release would ignore `finalizer-only`.
 - **api.** Gets the node PKI at `/node-pki` and `BLASTBOX_NODE_TERMINAL_WRITES=finalizer-only`, so
   a node can only release or fail its job. The PKI dir (`WILLIAMTELLS_NODE_PKI_DIR`, default
   `./node-pki`) holds `ca.crt` and each node's `.crt`, never `ca.key`, and is mounted read-only.

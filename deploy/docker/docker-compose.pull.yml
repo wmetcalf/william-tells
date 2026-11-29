@@ -8,11 +8,18 @@
 # its job, never mark it DONE), and a node-finalizer service that trust-gates, seals and signs
 # what nodes upload. The push dispatcher keeps running for Macs that are not yet pull agents.
 #
-# The image must carry a blastbox with `node-finalizer` (build with --build-arg BLASTBOX_REF=...);
-# see README.md "Pull agents". The CA key is never mounted anywhere in this stack: node-pki holds
-# the CA certificate, the node certificates and the renew/ queue, and is signed on the CA host.
+# The image must carry a blastbox with `node-finalizer`: set WILLIAMTELLS_PULL_BLASTBOX_REF in .env
+# and build with --build; see README.md "Pull agents". The CA key is never mounted anywhere in
+# this stack: node-pki holds the CA certificate, the node certificates and the renew/ queue, and
+# is signed on the CA host.
 services:
   api:
+    # The pinned release in the Dockerfile has no node-finalizer and ignores finalizer-only, so
+    # this overlay refuses to render until the ref is set, rather than building an image on which
+    # nodes can still mark their own jobs DONE.
+    build:
+      args:
+        BLASTBOX_REF: ${WILLIAMTELLS_PULL_BLASTBOX_REF:?set WILLIAMTELLS_PULL_BLASTBOX_REF in .env to a blastbox ref with node-finalizer}
     environment:
       BLASTBOX_PKI_DIR: /node-pki
       BLASTBOX_NODE_TERMINAL_WRITES: finalizer-only
