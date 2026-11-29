@@ -11,6 +11,9 @@
 # The Macs run blastbox's http_agent with the William Tells engine (seatbelt backend), serving
 # https with a cert this host's CA signed and requiring this dispatcher's client cert. See
 # README.md "Linux host + remote Mac workers".
+#
+# Pull-agent Macs (they claim work over mTLS instead): add docker-compose.pull.yml, see README.md
+# "Pull agents".
 services:
   postgres:
     image: postgres:16-alpine
