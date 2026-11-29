@@ -22,6 +22,8 @@ services:
     build:
       args:
         BLASTBOX_REF: ${WILLIAMTELLS_PULL_BLASTBOX_REF:?set WILLIAMTELLS_PULL_BLASTBOX_REF in .env to a blastbox ref with node-finalizer}
+        # ...and the build itself fails if that ref predates node-finalizer / finalizer-only.
+        REQUIRE_NODE_FINALIZER: "1"
     environment:
       BLASTBOX_PKI_DIR: /node-pki
       BLASTBOX_NODE_TERMINAL_WRITES: finalizer-only

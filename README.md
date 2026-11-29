@@ -465,7 +465,8 @@ docker compose -p williamtells-bb -f docker-compose.yml -f docker-compose.pull.y
 
 - **Image.** Set `WILLIAMTELLS_PULL_BLASTBOX_REF` in `.env` to a blastbox ref that has
   `blastbox node-finalizer` (no release up to v0.1.52 has it). The overlay builds the image with
-  it and refuses to start without it, because the pinned release would ignore `finalizer-only`.
+  it and refuses to start without it, because the pinned release would ignore `finalizer-only`;
+  the build fails if the ref predates `node-finalizer`.
   The api and node-finalizer run it as `williamtells-host:pull-<TAG>`; the push dispatcher keeps
   the pinned `williamtells-host:<TAG>`, which matches the push Macs.
 - **api.** Gets the node PKI at `/node-pki` and `BLASTBOX_NODE_TERMINAL_WRITES=finalizer-only`, so
